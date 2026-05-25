@@ -137,16 +137,27 @@ class EmbeddedPlayer(ctk.CTkFrame):
         
         played = False
         
-        # Try mpv first
+        # Try mpv first (check both /Applications and PATH)
         if not played:
             try:
-                self._player_process = subprocess.Popen(
-                    ["mpv", path],
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL
-                )
-                self._show_overlay("Playing with mpv…")
-                played = True
+                mpv_path = "/Applications/mpv.app/Contents/MacOS/mpv"
+                if os.path.isfile(mpv_path):
+                    self._player_process = subprocess.Popen(
+                        [mpv_path, path],
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL
+                    )
+                    self._show_overlay("Playing with mpv…")
+                    played = True
+                else:
+                    # Try from PATH
+                    self._player_process = subprocess.Popen(
+                        ["mpv", path],
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL
+                    )
+                    self._show_overlay("Playing with mpv…")
+                    played = True
             except FileNotFoundError:
                 pass
         
