@@ -93,6 +93,7 @@ class EmbeddedPlayer(ctk.CTkFrame):
         self._local_path: str | None = None
         self._busy = False
         self._embed_ok = False
+        self._vlc_process = None
 
         self._host = tk.Frame(self, bg="black", highlightthickness=0)
         self._host.pack(fill="both", expand=True, padx=2, pady=2)
@@ -113,15 +114,13 @@ class EmbeddedPlayer(ctk.CTkFrame):
             text_color=theme.TEXT, command=self._on_pause,
         ).pack(side="left", padx=4)
 
-        self._vlc_instance = None
-        self._vlc_player = None
-
     def stop(self):
-        if self._vlc_player:
+        if self._vlc_process:
             try:
-                self._vlc_player.stop()
+                self._vlc_process.terminate()
             except Exception:
                 pass
+            self._vlc_process = None
         self._current_url = None
         self._local_path = None
         self._busy = False
@@ -158,82 +157,31 @@ class EmbeddedPlayer(ctk.CTkFrame):
             else:
                 path = _resolve_to_local(self._current_url)
                 self._local_path = path
-            self.after(0, lambda: self._play_embedded(path))
+            self.after(0, lambda: self._play_native(path))
         except Exception as e:
             self.after(0, lambda: self._on_fail(str(e)))
 
-    def _init_vlc(self) -> bool:
-        if self._vlc_player:
-            return True
-        try:
-            import vlc
-
-            self._vlc_instance = vlc.Instance("--quiet", "--no-video-title-show")
-            self._vlc_player = self._vlc_instance.media_player_new()
-            return True
-        except Exception:
-            return False
-
-    def _play_embedded(self, path: str):
+    def _play_native(self, path: str):
+        """Use native VLC subprocess instead of python-vlc bindings (more stable on macOS)."""
         self._hide_overlay()
-        if not self._init_vlc():
-            self._open_external_only(path)
-            return
-        try:
-            for w in self._host.winfo_children():
-                w.destroy()
-            surface = tk.Frame(self._host, bg="black")
-            surface.pack(fill="both", expand=True)
-            self._host.update_idletasks()
-            self.update_idletasks()
-
-            media = self._vlc_instance.media_new(path)
-            self._vlc_player.set_media(media)
-            wid = surface.winfo_id()
-            if sys.platform == "darwin":
-                self._vlc_player.set_nsobject(wid)
-            elif sys.platform.startswith("linux"):
-                self._vlc_player.set_xwindow(wid)
-            elif sys.platform == "win32":
-                self._vlc_player.set_hwnd(wid)
-            self._vlc_player.play()
-            self._embed_ok = True
-            self._busy = False
-            self._play_btn.configure(state="normal", text="▶ Play")
-            if sys.platform == "darwin":
-                self.after(300, self._mac_rebind, surface)
-        except Exception as e:
-            self._embed_ok = False
-            self._open_external_only(path, extra=str(e))
-
-    def _mac_rebind(self, surface: tk.Frame):
-        if self._vlc_player and surface.winfo_exists():
-            try:
-                self._vlc_player.set_nsobject(surface.winfo_id())
-            except Exception:
-                pass
-
-    def _open_external_only(self, path: str, extra: str = ""):
-        """Fallback if embed fails — one file only (avoids stream errors)."""
         self._busy = False
         self._play_btn.configure(state="normal", text="▶ Play")
+        
         try:
             if sys.platform == "darwin":
-                subprocess.run(["open", "-a", "VLC", path], check=True, timeout=30)
+                subprocess.Popen(["open", "-a", "VLC", path])
             else:
                 vlc = _vlc_path()
                 if vlc:
-                    subprocess.Popen([vlc, "--play-and-exit", path])
-            self._show_overlay("Opened in VLC window\n(embed failed on this Mac)")
+                    self._vlc_process = subprocess.Popen([vlc, "--play-and-exit", path])
+            
+            self._show_overlay("Playing in VLC…")
         except Exception as e:
             self._show_overlay(f"Could not play.\n{e}"[:100])
 
     def _on_pause(self):
-        if self._vlc_player:
-            try:
-                self._vlc_player.pause()
-            except Exception:
-                pass
+        """Pause is not available when using external VLC."""
+        self._show_overlay("Pause via VLC window")
 
     def _on_fail(self, msg: str):
         self._busy = False
