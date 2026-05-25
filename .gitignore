@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+*.pyc
+duono.db
+video_cache/
+.DS_Store

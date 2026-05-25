@@ -1,0 +1,25 @@
+"""Design tokens for DUONO."""
+
+BG = "#F7F7F7"
+WHITE = "#FFFFFF"
+TEXT = "#3C3C3C"
+TEXT_MUTED = "#777777"
+BORDER = "#E5E5E5"
+
+GREEN = "#58CC02"
+GREEN_SHADOW = "#46A302"
+BLUE = "#1CB0F6"
+ORANGE = "#FF9600"
+TEAL = "#2DB5A8"
+LOCKED = "#E5E5E5"
+LOCKED_TEXT = "#AFAFAF"
+
+FONT_BOLD = ("Arial", 14, "bold")
+FONT_TITLE = ("Arial", 18, "bold")
+FONT_SMALL = ("Arial", 11)
+FONT_BTN = ("Arial", 13, "bold")
+
+SIDEBAR_W = 140
+STATUS_H = 48
+RADIUS = 12
+BTN_HEIGHT = 44
