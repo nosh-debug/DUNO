@@ -1,12 +1,10 @@
-"""In-app video player using FFmpeg and tkinter canvas."""
+"""In-app video player using mpv or VLC."""
 import os
 import subprocess
 import sys
 import threading
 import tkinter as tk
 from pathlib import Path
-from PIL import Image, ImageTk
-import io
 
 import customtkinter as ctk
 
@@ -18,15 +16,6 @@ CACHE_DIR = Path(__file__).parent / "video_cache"
 def _is_youtube(url: str) -> bool:
     low = url.lower()
     return "youtube.com" in low or "youtu.be" in low
-
-
-def _ffmpeg_available() -> bool:
-    """Check if ffmpeg is installed."""
-    try:
-        subprocess.run(["ffmpeg", "-version"], capture_output=True, timeout=5)
-        return True
-    except (FileNotFoundError, subprocess.TimeoutExpired):
-        return False
 
 
 def _download_youtube(page_url: str) -> str:
@@ -66,7 +55,7 @@ def _resolve_to_local(url_or_path: str) -> str:
 
 
 class EmbeddedPlayer(ctk.CTkFrame):
-    """Play video inside this frame using mpv or fallback to VLC."""
+    """Play video using mpv or fallback to VLC."""
 
     def __init__(self, master, height=320, **kwargs):
         super().__init__(master, height=height, fg_color="#000000", corner_radius=8, **kwargs)
@@ -75,7 +64,7 @@ class EmbeddedPlayer(ctk.CTkFrame):
         self._current_url: str | None = None
         self._local_path: str | None = None
         self._busy = False
-        self._vlc_process = None
+        self._player_process = None
 
         self._host = tk.Frame(self, bg="black", highlightthickness=0)
         self._host.pack(fill="both", expand=True, padx=2, pady=2)
@@ -94,12 +83,12 @@ class EmbeddedPlayer(ctk.CTkFrame):
         self._pause_btn.pack(side="left", padx=4)
 
     def stop(self):
-        if self._vlc_process:
+        if self._player_process:
             try:
-                self._vlc_process.terminate()
+                self._player_process.terminate()
             except Exception:
                 pass
-            self._vlc_process = None
+            self._player_process = None
         self._current_url = None
         self._local_path = None
         self._busy = False
@@ -135,59 +124,50 @@ class EmbeddedPlayer(ctk.CTkFrame):
             else:
                 path = _resolve_to_local(self._current_url)
                 self._local_path = path
-            self.after(0, lambda: self._play_with_mpv(path))
+            self.after(0, lambda: self._play_video(path))
         except Exception as e:
             self.after(0, lambda: self._on_fail(str(e)))
 
-    def _play_with_mpv(self, path: str):
-        """Use mpv for embedded playback (better than VLC on macOS)."""
+    def _play_video(self, path: str):
+        """Play video using mpv (preferred) or fallback to VLC."""
         self._hide_overlay()
         self._busy = False
         self._play_btn.configure(state="normal", text="▶ Play")
         self._pause_btn.configure(state="normal")
         
         try:
-            # Try to use mpv with window embedding
-            if sys.platform == "darwin":
-                # On macOS, use mpv with cocoa window embedding
-                wid = self._host.winfo_id()
-                self._vlc_process = subprocess.Popen(
-                    ["mpv", "--player-operation-mode=pseudo-gui", "--x11-name=DUONO", path],
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL
-                )
-            else:
-                # Fallback: open in external mpv window
-                self._vlc_process = subprocess.Popen(
-                    ["mpv", path],
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL
-                )
+            # Try mpv first (better on macOS)
+            self._player_process = subprocess.Popen(
+                ["mpv", path],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL
+            )
             self._show_overlay("Playing…")
         except FileNotFoundError:
-            # mpv not found, try vlc
-            self._play_with_vlc(path)
-
-    def _play_with_vlc(self, path: str):
-        """Fallback to VLC if mpv not available."""
-        try:
-            if sys.platform == "darwin":
-                subprocess.Popen(["open", "-a", "VLC", path])
-            elif sys.platform == "win32":
-                vlc_path = r"C:\Program Files\VideoLAN\VLC\vlc.exe"
-                if os.path.isfile(vlc_path):
-                    self._vlc_process = subprocess.Popen([vlc_path, "--play-and-exit", path])
-            else:
-                self._vlc_process = subprocess.Popen(["vlc", path])
-            self._show_overlay("Playing in VLC…")
-        except Exception as e:
-            self._show_overlay(f"Could not play.\n{e}"[:100])
+            # mpv not found, try VLC
+            try:
+                if sys.platform == "darwin":
+                    subprocess.Popen(["open", "-a", "VLC", path])
+                elif sys.platform == "win32":
+                    vlc_paths = [
+                        r"C:\Program Files\VideoLAN\VLC\vlc.exe",
+                        r"C:\Program Files (x86)\VideoLAN\VLC\vlc.exe",
+                    ]
+                    for vlc_path in vlc_paths:
+                        if os.path.isfile(vlc_path):
+                            self._player_process = subprocess.Popen([vlc_path, "--play-and-exit", path])
+                            break
+                else:
+                    self._player_process = subprocess.Popen(["vlc", path])
+                self._show_overlay("Playing in VLC…")
+            except Exception as e:
+                self._show_overlay(f"Could not play.\n{e}"[:100])
 
     def _on_pause(self):
-        """Send pause command to mpv."""
-        if self._vlc_process:
+        """Pause playback."""
+        if self._player_process:
             try:
-                self._vlc_process.send_signal(18)  # SIGCONT after SIGSTOP
+                self._player_process.send_signal(18)  # SIGCONT
             except Exception:
                 pass
 
