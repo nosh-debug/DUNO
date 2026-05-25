@@ -136,6 +136,7 @@ class EmbeddedPlayer(ctk.CTkFrame):
             vid = self._current_url.split("v=")[-1].split("&")[0]
             if len(vid) < 11:
                 self._show_overlay("Fix the full YouTube URL in Courses → Edit")
+                return
 
     def _on_play(self):
         if self._busy:
