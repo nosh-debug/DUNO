@@ -129,73 +129,29 @@ class EmbeddedPlayer(ctk.CTkFrame):
             self.after(0, lambda: self._on_fail(str(e)))
 
     def _play_video(self, path: str):
-        """Play video using best available player."""
+        """Play video using mpv directly."""
         self._hide_overlay()
         self._busy = False
         self._play_btn.configure(state="normal", text="▶ Play")
         self._pause_btn.configure(state="normal")
         
-        played = False
+        mpv_path = "/Applications/mpv.app/Contents/MacOS/mpv"
         
-        # Try mpv first (check both /Applications and PATH)
-        if not played:
-            try:
-                mpv_path = "/Applications/mpv.app/Contents/MacOS/mpv"
-                if os.path.isfile(mpv_path):
-                    self._player_process = subprocess.Popen(
-                        [mpv_path, path],
-                        stdout=subprocess.DEVNULL,
-                        stderr=subprocess.DEVNULL
-                    )
-                    self._show_overlay("Playing with mpv…")
-                    played = True
-                else:
-                    # Try from PATH
-                    self._player_process = subprocess.Popen(
-                        ["mpv", path],
-                        stdout=subprocess.DEVNULL,
-                        stderr=subprocess.DEVNULL
-                    )
-                    self._show_overlay("Playing with mpv…")
-                    played = True
-            except FileNotFoundError:
-                pass
+        print(f"DEBUG: Trying to play {path}")
+        print(f"DEBUG: mpv exists: {os.path.isfile(mpv_path)}")
         
-        # Try VLC
-        if not played:
-            try:
-                if sys.platform == "darwin":
-                    subprocess.Popen(["open", "-a", "VLC", path])
-                    self._show_overlay("Playing in VLC…")
-                    played = True
-                elif sys.platform == "win32":
-                    for vlc_path in [
-                        r"C:\Program Files\VideoLAN\VLC\vlc.exe",
-                        r"C:\Program Files (x86)\VideoLAN\VLC\vlc.exe",
-                    ]:
-                        if os.path.isfile(vlc_path):
-                            self._player_process = subprocess.Popen([vlc_path, "--play-and-exit", path])
-                            self._show_overlay("Playing in VLC…")
-                            played = True
-                            break
-                else:
-                    self._player_process = subprocess.Popen(["vlc", path])
-                    self._show_overlay("Playing in VLC…")
-                    played = True
-            except FileNotFoundError:
-                pass
-        
-        # Try QuickTime on macOS
-        if not played and sys.platform == "darwin":
-            try:
-                subprocess.Popen(["open", path])
-                self._show_overlay("Playing…")
-                played = True
-            except Exception:
-                pass
-        
-        if not played:
-            self._show_overlay("No video player found.\nInstall VLC or mpv.")
+        try:
+            print(f"DEBUG: Launching mpv at {mpv_path}")
+            self._player_process = subprocess.Popen(
+                [mpv_path, path],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE
+            )
+            print(f"DEBUG: mpv process started with PID {self._player_process.pid}")
+            self._show_overlay("Playing with mpv…")
+        except Exception as e:
+            print(f"DEBUG: Failed to launch mpv: {e}")
+            self._show_overlay(f"Error: {str(e)}")
 
     def _on_pause(self):
         """Pause playback."""
